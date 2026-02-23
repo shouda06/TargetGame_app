@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>秀太くん 的当てゲーム</title>
+<style>
+*{box-sizing:border-box;}
+body{
+  margin:0; font-family:"Segoe UI",sans-serif; background:#0f172a; color:#fff;
+  display:flex; justify-content:center; align-items:center; height:100vh;
+}
+
+.hidden{display:none !important;}
+.center{text-align:center;}
+
+/* ===== メニュー ===== */
+#menu h1{font-size:56px; margin-bottom:20px;}
+#menu button{padding:15px 40px; font-size:20px; border-radius:12px; border:none; cursor:pointer; background:#22c55e; color:#022c22;}
+
+/* ===== ゲーム画面 ===== */
+#gameContainer{position:relative; width:900px; height:500px; border-radius:16px; overflow:hidden; border:3px solid #1e293b;}
+
+/* 背景 */
+#sky{position:absolute; top:0; width:100%; height:55%; background:linear-gradient(#60a5fa,#93c5fd);}
+#trees{position:absolute; bottom:20%; width:100%; height:20%; background:repeating-linear-gradient(90deg,#14532d 0 40px,#166534 40px 80px);} 
+#ground{position:absolute; bottom:0; width:100%; height:20%; background:#365314;}
+
+/* 的 */
+#target{
+  position:absolute; border-radius:50%;
+  background:radial-gradient(circle,#ff4d4d 0%,#b91c1c 60%,#7f1d1d 100%);
+}
+
+/* 照準 */
+#crosshair{
+  position:absolute; width:40px; height:40px; border:2px solid #22d3ee; border-radius:50%; pointer-events:none;
+}
+#crosshair::before,#crosshair::after{content:""; position:absolute; background:#22d3ee;}
+#crosshair::before{width:2px;height:40px;left:50%;top:0;transform:translateX(-50%);} 
+#crosshair::after{height:2px;width:40px;top:50%;left:0;transform:translateY(-50%);} 
+
+/* 発射ボタン */
+#shootBtn{
+  position:absolute; bottom:15px; left:50%; transform:translateX(-50%);
+  width:80px; height:80px; border-radius:50%; background:#ef4444; border:4px solid #7f1d1d;
+  cursor:pointer; box-shadow:0 0 20px rgba(255,0,0,0.6);
+}
+
+/* ステージ表示 */
+#stageLabel{position:absolute; top:10px; left:10px; background:rgba(0,0,0,0.4); padding:6px 12px; border-radius:8px;}
+
+/* ===== モーダル ===== */
+#modal{
+  position:fixed; inset:0; background:rgba(0,0,0,0.7);
+  display:flex; justify-content:center; align-items:center;
+}
+#modalBox{
+  background:#020617; padding:40px 60px; border-radius:16px; text-align:center; border:2px solid #38bdf8;
+}
+#modalBox h2{font-size:36px; margin-bottom:20px;}
+#modalBox button{padding:10px 30px; font-size:18px; border-radius:10px; border:none; cursor:pointer; background:#38bdf8;}
+</style>
+</head>
+<body>
+
+<!-- ===== メニュー ===== -->
+<div id="menu" class="center">
+  <h1>秀太くん</h1>
+  <button id="startBtn">スタート</button>
+</div>
+
+<!-- ===== ゲーム ===== -->
+<div id="game" class="hidden">
+  <div id="gameContainer">
+    <div id="sky"></div>
+    <div id="trees"></div>
+    <div id="ground"></div>
+
+    <div id="stageLabel"></div>
+    <div id="target"></div>
+    <div id="crosshair"></div>
+    <div id="shootBtn"></div>
+  </div>
+</div>
+
+<!-- ===== モーダル ===== -->
+<div id="modal" class="hidden">
+  <div id="modalBox">
+    <h2 id="modalText"></h2>
+    <button id="restartBtn">メニューへ</button>
+  </div>
+</div>
+
+<script>
+const menu = document.getElementById('menu');
+const game = document.getElementById('game');
+const startBtn = document.getElementById('startBtn');
+const target = document.getElementById('target');
+const crosshair = document.getElementById('crosshair');
+const shootBtn = document.getElementById('shootBtn');
+const modal = document.getElementById('modal');
+const modalText = document.getElementById('modalText');
+const restartBtn = document.getElementById('restartBtn');
+const gameContainer = document.getElementById('gameContainer');
+const stageLabel = document.getElementById('stageLabel');
+
+let shot = false;
+let aimInterval;
+let currentStage = 0;
+
+// ===== ステージ設定 =====
+const stages = [
+  { name:"STAGE 1", targetSize:70, speed:600 },
+  { name:"STAGE 2", targetSize:70, speed:450 },
+  { name:"STAGE 3", targetSize:70, speed:300 },
+  { name:"STAGE 4", targetSize:70, speed:200 }
+];
+
+startBtn.onclick = ()=>{
+  menu.classList.add('hidden');
+  game.classList.remove('hidden');
+  startStage();
+};
+
+function startStage(){
+  shot = false;
+  const stage = stages[currentStage];
+  stageLabel.textContent = stage.name;
+
+  // 的サイズ
+  target.style.width = stage.targetSize+'px';
+  target.style.height = stage.targetSize+'px';
+
+  // 的位置固定（中央上寄り）
+  target.style.left = '420px';
+  target.style.top = '170px';
+
+  // 照準移動
+  clearInterval(aimInterval);
+  aimInterval = setInterval(()=>{
+    if(shot) return;
+    const maxX = gameContainer.clientWidth - 40;
+    const maxY = gameContainer.clientHeight - 120;
+    const x = Math.random()*maxX;
+    const y = Math.random()*maxY;
+    crosshair.style.left = x+'px';
+    crosshair.style.top = y+'px';
+  }, stage.speed);
+}
+
+// ===== 発射 =====
+shootBtn.onclick = ()=>{
+  if(shot) return;
+  shot = true;
+  clearInterval(aimInterval);
+
+  const c = crosshair.getBoundingClientRect();
+  const t = target.getBoundingClientRect();
+
+  const hit = !(
+    c.right < t.left ||
+    c.left > t.right ||
+    c.bottom < t.top ||
+    c.top > t.bottom
+  );
+
+  if(hit){
+    if(currentStage < stages.length-1){
+      currentStage++;
+      setTimeout(()=>{ startStage(); }, 800);
+    }else{
+      showModal('ゲームクリア');
+    }
+  }else{
+    showModal('ゲームオーバー');
+  }
+};
+
+function showModal(text){
+  modalText.textContent = text;
+  modal.classList.remove('hidden');
+}
+
+restartBtn.onclick = ()=>{
+  modal.classList.add('hidden');
+  game.classList.add('hidden');
+  menu.classList.remove('hidden');
+  currentStage = 0;
+};
+
+// 初期状態リセット
+menu.classList.remove('hidden');
+game.classList.add('hidden');
+modal.classList.add('hidden');
+currentStage = 0;
+
+</script>
+</body>
+</html>
